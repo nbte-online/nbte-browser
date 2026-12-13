@@ -67,26 +67,25 @@ overwritten in place crashes at `_start`.
 
 ## Engine
 
-The engine's sources and binaries are GPL/LGPL. They stay under `work/` and are never committed.
+The engine is a separate program with its own repository and licences:
+**[nbte-browser-engine](https://github.com/nbte-online/nbte-browser-engine)**. It is QtWebKit 5.212 on a static
+Qt 5.15, JavaScript without JIT, drawn straight into a screen window. Its releases carry the ready binary
+`wkscreen-<sha8>`: put it into the engine folder and set `exe=` in `engine.conf` to its file name.
+Why this engine:
+- Qt 5 once ran on QNX 6.5 SP1, and QtWebKit was built for QNX 6.6.
+- 5.212 needs only a C++11/14 compiler. The firmware has no C++11 runtime, so libc++ is linked in statically.
+- It needs no GPU.
+- Chromium ports (BB10, QNX 7) need a newer libc and far more memory.
 
-- **NetSurf 3.11** framebuffer front end with the `shm` surface: `work/netsurf/`. Build it with
-  `python3 work/netsurf/qnx/build.py`, then put it into the emulator guest with `work/browser-stage.sh`.
-  That script uploads `nsfb-<sha8>` plus its resources to `/var/opt/browser-ns` and writes `engine.conf`.
-- **The stronger engine** is QtWebKit 5.212 on a static Qt 5.15 qtbase, with JavaScript running in CLoop (no JIT).
-  Its cross-build script is `work/qtwebkit/build.sh`; it can be resumed and has stages. The plan is a small program
-  that renders a `QWebPage` into a `QImage` and speaks the same frame and input files. Why this engine:
-  - Qt 5 once ran on QNX 6.5 SP1, and QtWebKit was built for QNX 6.6.
-  - 5.212 needs only a C++11/14 compiler. The firmware has no C++11 runtime, so libc++ is linked in statically.
-  - Offscreen rendering needs no GPU and no window system.
-  - Chromium ports (BB10, QNX 7) need a newer libc and far more memory.
+The first engine, NetSurf 3.11 with the `shm` surface, still works through the PNG path; its port is not published.
 
 ## Build and run (emulator)
 
 ```bash
 apps/browser/build.sh                       # host tests, browser-qnx, libBrowser.so -> packages/Browser
-work/browser-stage.sh                       # the engine into the guest (/var/opt/browser-ns)
 installer/.venv/bin/python devtools/nbtdev/nbt_dev.py deploy Browser --from packages/Browser --hot
-work/emu-ssh.sh ': > /dev/shmem/browser/open'     # or My Vehicle > Apps > Browser
+# the engine: wkscreen-<sha8> from nbte-browser-engine into /var/opt/browser-ns, exe= in engine.conf there
+# open the screen: My Vehicle > Apps > Browser, or ': > /dev/shmem/browser/open' in the guest
 python3 tools/test.py Browser               # host tests
 ```
 

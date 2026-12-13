@@ -67,26 +67,25 @@ English: [README.md](README.md).
 
 ## Рушій
 
-Вихідники й бінарники рушія — GPL/LGPL. Вони лишаються в `work/` і ніколи не потрапляють у коміт.
+Рушій — окрема програма з власним репозиторієм і ліцензіями:
+**[nbte-browser-engine](https://github.com/nbte-online/nbte-browser-engine)**. Це QtWebKit 5.212 на статичному
+Qt 5.15, JavaScript без JIT; малює просто у вікно екрана. У його релізах лежить готовий бінарник `wkscreen-<sha8>`:
+покладіть його в теку рушія і вкажіть назву файла в `exe=` в `engine.conf`.
+Чому цей рушій:
+- Qt 5 колись працював на QNX 6.5 SP1, а QtWebKit збирали для QNX 6.6.
+- 5.212 потребує лише компілятора C++11/14. У прошивці немає рантайму C++11, тому libc++ вшито статично.
+- Йому не потрібен GPU.
+- Порти Chromium (BB10, QNX 7) потребують новішої libc і значно більше пам'яті.
 
-- **NetSurf 3.11**, фреймбуферний фронтенд із поверхнею `shm`: `work/netsurf/`. Збірка —
-  `python3 work/netsurf/qnx/build.py`, далі `work/browser-stage.sh` кладе його в гостьову систему емулятора.
-  Цей скрипт завантажує `nsfb-<sha8>` з ресурсами в `/var/opt/browser-ns` і пише `engine.conf`.
-- **Сильніший рушій** — QtWebKit 5.212 на статичному qtbase Qt 5.15; JavaScript виконується в CLoop (без JIT).
-  Скрипт його крос-збірки — `work/qtwebkit/build.sh`; він має етапи й продовжується з місця зупинки. План — невелика
-  програма, що малює `QWebPage` у `QImage` і працює з тими самими файлами кадру та введення. Чому саме цей рушій:
-  - Qt 5 колись працював на QNX 6.5 SP1, а QtWebKit збирали для QNX 6.6.
-  - 5.212 потребує лише компілятора C++11/14. У прошивці немає рантайму C++11, тож libc++ лінкується статично.
-  - Рендеринг поза екраном не потребує ні GPU, ні віконної системи.
-  - Порти Chromium (BB10, QNX 7) потребують новішої libc і значно більше пам'яті.
+Перший рушій, NetSurf 3.11 з поверхнею `shm`, і далі працює через шлях із PNG; його порт не публікуємо.
 
 ## Збірка й запуск (емулятор)
 
 ```bash
 apps/browser/build.sh                       # тести на хості, browser-qnx, libBrowser.so -> packages/Browser
-work/browser-stage.sh                       # рушій у гостьову систему (/var/opt/browser-ns)
 installer/.venv/bin/python devtools/nbtdev/nbt_dev.py deploy Browser --from packages/Browser --hot
-work/emu-ssh.sh ': > /dev/shmem/browser/open'     # або My Vehicle > Apps > Browser
+# рушій: wkscreen-<sha8> з nbte-browser-engine у /var/opt/browser-ns, там же exe= в engine.conf
+# відкрити екран: My Vehicle > Apps > Browser або ': > /dev/shmem/browser/open' у гостьовій системі
 python3 tools/test.py Browser               # тести на хості
 ```
 

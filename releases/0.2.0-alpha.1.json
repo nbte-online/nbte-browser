@@ -1,0 +1,15 @@
+{
+  "name": "Browser",
+  "version": "0.2.0-alpha.1",
+  "sha256": "644ed66eb7515a49d588d170e465a14bc3476f42ae6155233702e3961d4c8e3c",
+  "bytes": 71225,
+  "files": 7,
+  "released": "2026-12-13",
+  "notes": [
+    "Alpha: knob walks links and toolbar, press opens; address and text through the iDrive speller; touch. Needs the engine from nbte-browser-engine. Emulator only, not checked on a car."
+  ],
+  "requires": [
+    "apps-menu"
+  ],
+  "channel": "prerelease"
+}
