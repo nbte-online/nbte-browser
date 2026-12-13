@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Browser: a row in the Apps list (My Vehicle > Apps) opens screen 20: the page picture (image 120, model 51,
+     560 x 450 right of the controls; properties 9 width, 10 height, 20 x, 21 y.
+     The HMI places x, y relative to its content area: on screen x + 180, y + 60, so 700, 20 is 880, 80, the
+     free space right of the list up to the screen edge (checked in the emulator, 2026-12-11) and the controller controls on the left.
+     A screen engine's page window covers the screen; the only item while it runs, list 121 (blank rows), walks the page's links and
+     fields and then the toolbar inside the page window (Back, Reload, Home, the address, Keyboard).
+     Every notch moves the list focus one row; selectAction 39 reports the row (src/browser_app.cpp onRingSelect).
+     Ids shared with src/browser_app.cpp. -->
+<pluginApps>
+  <pluginApp applicationType="Custom" applicationWeight="195" entryButtonFocusID="32754" insertStateID="3" text="Browser">
+    <entryButton id="1" action="10" />
+    <actions>
+      <hmiAction id="10" target="20" />
+      <raAction id="25" />
+      <raAction id="26" />
+      <raAction id="27" />
+      <raAction id="28" />
+      <!-- the HMI's own speller: letters to the input's action, the whole text with OK to its resultAction -->
+      <raAction id="29" />
+      <raAction id="30" />
+      <raAction id="31" />
+      <hmiAction id="32" target="30" />
+      <raAction id="33" />
+      <raAction id="34" />
+      <raAction id="35" />
+      <hmiAction id="36" target="31" />
+      <raAction id="37" />
+      <raAction id="39" />
+    </actions>
+    <models>
+      <raImageModel id="51" />
+      <raDataModel id="54" />
+      <raListModel id="55" />
+      <raDataModel id="56" />
+      <raListModel id="57" />
+      <raDataModel id="58" />
+      <raListModel id="63" />
+    </models>
+    <events>
+      <focusEvent id="60" target="20" />   <!-- nbte_open_screen: Apps opens this screen -->
+      <focusEvent id="61" target="30" />   <!-- the toolbar's address button: the speller -->
+      <focusEvent id="62" target="31" />   <!-- the toolbar's keyboard button -->
+    </events>
+    <hmiStates>
+      <hmiState id="20" text="Browser">
+        <components>
+          <label id="110" model="58" text="Browser" />
+          <button id="118" action="37" text="Open" />   <!-- visible while the browser is not running -->
+          <list id="121" model="63" action="37" selectAction="39"><properties><property id="3" value="false"/></properties></list>   <!-- under the page: the knob's ring, one blank row per notch -->
+          <image id="120" model="51"><properties><property id="9" value="560"/><property id="10" value="450"/><property id="20" value="700"/><property id="21" value="20"/></properties></image>
+        </components>
+      </hmiState>
+      <hmiState id="30" parentId="20" text="Address or search">
+        <components>
+          <input id="130" action="29" resultAction="30" suggestAction="31" resultModel="54" suggestModel="55" />
+        </components>
+      </hmiState>
+      <hmiState id="31" parentId="20" text="Type into the field">
+        <components>
+          <input id="131" action="33" resultAction="34" suggestAction="35" resultModel="56" suggestModel="57" />
+        </components>
+      </hmiState>
+    </hmiStates>
+  </pluginApp>
+</pluginApps>
