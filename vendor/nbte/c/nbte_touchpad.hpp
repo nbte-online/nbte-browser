@@ -8,7 +8,7 @@
  * What: the proxy's status decoder (vtable slot 6, at kTouchpadSlot) is pointed at our function. It calls the stock
  * decoder first, so the HMI sees every status as before, and when that one accepted the status (returns 1) it
  * reads the decoded fields back from the proxy and passes them to the handler. Static reading of the ID6 HmiMain3D
- * (docs/touchpad.md): the status carries a leading 4-bit value, then per finger x and y (12 bits, 0..4095), a
+ * (the SDK's docs/touchpad.md): the status carries a leading 4-bit value, then per finger x and y (12 bits, 0..4095), a
  * 4-bit value and a 2-bit state; the second finger has no leading value. What the 4-bit values and the states mean
  * is not yet seen on a car: log them raw first.
  * Nothing is written to disk: the vtable page is copied to a RAM file and mapped over the original, as in

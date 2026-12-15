@@ -20,8 +20,9 @@ and the iDrive controller drives it; the touch pad cursor needs engine 0.2.0-alp
 - **Touch pad on the controller (emulator with synthetic input only, not yet on a car):** it works like a laptop
   track pad. One finger moves an arrow over the page (links react to it as to a mouse), a short touch without
   movement clicks under the arrow, two fingers scroll the page. The plugin reads the pad through
-  `nbte_touchpad.hpp` ([docs/touchpad.md](../../docs/touchpad.md)); the first 40 raw statuses go to
-  `/dev/shmem/browser/browser.log` for calibration on a car.
+  `nbte_touchpad.hpp`
+  ([nbte-sdk docs/touchpad.md](https://github.com/nbte-online/nbte-sdk/blob/main/docs/touchpad.md)); the first 40
+  raw statuses go to `/dev/shmem/browser/browser.log` for calibration on a car.
 - **Video (emulator only so far):** a page's `<video>` plays through the unit's own media player, drawn into the
   page, with play / pause and a seek bar. DASH streams are joined into one file for the player.
 - The engine is a separate program and is **not part of this app** (see "Engine" below). The older engine, NetSurf's
