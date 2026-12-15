@@ -34,6 +34,10 @@ static struct cfg g_cfg;
 static int g_child = -1, g_respawns, g_hidden;   /* g_hidden: the plugin screen is closed */
 static time_t g_hidden_at;
 static volatile int g_stop;
+static struct br_trackpad g_pad;                 /* the controller's touch pad as a track pad (screen engine) */
+static long g_ms;                                /* daemon clock: POLL_US steps, enough to tell a tap */
+static int g_pad_logged;                         /* raw pad lines logged so far (calibration on a car) */
+#define PAD_LOG_LINES 40
 
 static void log_line(const char *fmt, ...)
 {
@@ -395,6 +399,27 @@ static void engine_input(const char *lines, size_t n)
 }
 
 /* Handle one command line; returns 1 when the picture must be redrawn (pointer moved). */
+/* One touch pad status from the plugin: cursor, tap and scroll lines for the screen engine. The first raw lines
+ * go to browser.log, so the meaning of the pad's states can be read off a car. */
+static void pad_line(const char *args)
+{
+    char out[128], *line = out;
+    if (g_pad_logged < PAD_LOG_LINES) {
+        g_pad_logged++;
+        log_line("pad %s", args);
+    }
+    if (br_trackpad_line(&g_pad, args, g_ms, out, sizeof out) <= 0)
+        return;
+    while (*line) {
+        char *eol = strchr(line, '\n');
+        if (!eol)
+            break;
+        *eol = 0;
+        engine_line(line);
+        line = eol + 1;
+    }
+}
+
 static int handle_command(struct br_pointer *ptr, const char *line)
 {
     char out[256];
@@ -421,7 +446,9 @@ static int handle_command(struct br_pointer *ptr, const char *line)
     }
     if (g_cfg.screen) {                   /* the screen engine reads words itself; the side gauge walks the links */
         char word[460];
-        if (!strncmp(line, "quit", 4)) {
+        if (!strncmp(line, "pad ", 4)) {
+            pad_line(line + 4);
+        } else if (!strncmp(line, "quit", 4)) {
             g_stop = 1;
         } else if (!strncmp(line, "home", 4)) {
             snprintf(word, sizeof word, "url %s", g_cfg.url);
@@ -515,6 +542,7 @@ static int cmd_serve(const char *plugin_dir)
         return 1;
     }
     br_pointer_init(&ptr, g_cfg.width, g_cfg.height);
+    br_trackpad_init(&g_pad, g_cfg.view[2], g_cfg.view[3]);   /* load_config keeps the view sane */
     signal(SIG_TERM, on_term);
     log_line("serve: engine dir %s, %dx%d", g_cfg.engine_dir, g_cfg.width, g_cfg.height);
     while (!g_stop) {
@@ -525,6 +553,7 @@ static int cmd_serve(const char *plugin_dir)
         if (!g_cfg.screen && picture_grab(&pic, &ptr))
             picture_publish(&pic);
         usleep(POLL_US);
+        g_ms += POLL_US / 1000;
     }
     stop_engine();
     unlink(STATE_DIR "/browser.pid");

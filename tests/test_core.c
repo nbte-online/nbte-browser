@@ -123,6 +123,57 @@ static void test_speller(void)
     CHECK(br_speller_text(ascii, sizeof ascii, out, 4) == -1);
 }
 
+/* The touch pad as a track pad: raw states 1 and 2 touch, 0 and 3 do not (default mask). */
+static void test_trackpad(void)
+{
+    struct br_trackpad t;
+    char out[128];
+    br_trackpad_init(&t, 1440, 540);
+    CHECK(t.cx == 720 && t.cy == 270);
+    /* a finger lands: the cursor shows where it was, no jump */
+    CHECK(br_trackpad_line(&t, "1 1000 1000 5 1 0 0 0 0", 0, out, sizeof out) > 0);
+    CHECK(!strcmp(out, "cursor 720 270\n"));
+    /* it moves 512 units right: 1440 * 3 / 2 * 512 / 4096 = 270 pixels */
+    br_trackpad_line(&t, "1 1512 1000 5 2 0 0 0 0", 40, out, sizeof out);
+    CHECK(!strcmp(out, "cursor 990 270\n"));
+    /* back left: 1512 units = 797 pixels */
+    br_trackpad_line(&t, "1 756 1000 5 2 0 0 0 0", 60, out, sizeof out);
+    br_trackpad_line(&t, "1 0 1000 5 2 0 0 0 0", 80, out, sizeof out);
+    CHECK(!strcmp(out, "cursor 194 270\n"));
+    /* lifted after a long move: no tap */
+    CHECK(br_trackpad_line(&t, "0 0 1000 0 0 0 0 0 0", 120, out, sizeof out) == 0);
+    /* a short touch without movement: a tap at the cursor */
+    br_trackpad_line(&t, "1 3000 3000 5 1 0 0 0 0", 1000, out, sizeof out);
+    CHECK(out[0] == 0);                                  /* the cursor is already shown */
+    br_trackpad_line(&t, "1 3010 3005 5 2 0 0 0 0", 1050, out, sizeof out);
+    CHECK(br_trackpad_line(&t, "0 0 0 0 3 0 0 0 0", 1100, out, sizeof out) > 0);
+    CHECK(!strcmp(out, "tap 199 272\n"));             /* the small slip moved it a little */
+    /* a long touch without movement: no tap */
+    br_trackpad_line(&t, "1 3000 3000 5 1 0 0 0 0", 2000, out, sizeof out);
+    CHECK(br_trackpad_line(&t, "0 0 0 0 0 0 0 0 0", 2500, out, sizeof out) == 0);
+    /* two fingers move up: the page scrolls down (follows the fingers), the cursor stays */
+    br_trackpad_line(&t, "2 2000 2000 5 1 2400 2000 5 1", 3000, out, sizeof out);
+    CHECK(out[0] == 0);
+    br_trackpad_line(&t, "2 2000 1488 5 2 2400 1488 5 2", 3040, out, sizeof out);
+    CHECK(!strcmp(out, "scroll 0 270\n"));
+    CHECK(t.cx == 199 && t.cy == 272);
+    br_trackpad_line(&t, "0 0 0 0 0 0 0 0 0", 3100, out, sizeof out);
+    /* a whole pad width to the left: the cursor stops at the edge */
+    br_trackpad_line(&t, "1 4095 100 5 1 0 0 0 0", 4000, out, sizeof out);
+    br_trackpad_line(&t, "1 3000 100 5 2 0 0 0 0", 4020, out, sizeof out);
+    br_trackpad_line(&t, "1 2000 100 5 2 0 0 0 0", 4030, out, sizeof out);
+    br_trackpad_line(&t, "1 1000 100 5 2 0 0 0 0", 4040, out, sizeof out);
+    br_trackpad_line(&t, "1 0 100 5 2 0 0 0 0", 4050, out, sizeof out);
+    CHECK(!strcmp(out, "cursor 0 272\n"));
+    /* the lift was lost: a far landing is a new touch, the cursor does not jump */
+    br_trackpad_line(&t, "1 3000 3000 5 2 0 0 0 0", 5000, out, sizeof out);
+    CHECK(out[0] == 0);
+    CHECK(t.cx == 0 && t.cy == 272);
+    /* malformed lines */
+    CHECK(br_trackpad_line(&t, "1 2 3", 3100, out, sizeof out) == -1);
+    CHECK(br_trackpad_line(&t, "1 -2 3 4 5 6 7 8 9", 3100, out, sizeof out) == -1);
+}
+
 int main(void)
 {
     test_header();
@@ -131,6 +182,7 @@ int main(void)
     test_commands();
     test_ints();
     test_speller();
+    test_trackpad();
     if (g_fail) {
         printf("%d of %d checks failed\n", g_fail, g_count);
         return 1;

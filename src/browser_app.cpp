@@ -12,6 +12,7 @@
 #include "nbte_plugin.hpp"
 #include "nbte_apps.hpp"
 #include "nbte_dev.hpp"
+#include "nbte_touchpad.hpp"
 #include "br_core.h"
 
 namespace {
@@ -115,6 +116,25 @@ void command(const char* line) {
     close(fd);
     nbte::log("cmd %s", line);
 }
+
+// The controller's touch pad, while the screen is open: one raw line per new status ("pad lead x y level state x y
+// level state"); the daemon turns it into a cursor. Runs on the HMI thread, so no log line per status.
+void onPad(const nbte::TouchpadStatus& s) {
+    static char last[80];
+    char line[80];
+    if (!g_open) return;
+    snprintf(line, sizeof line, "pad %u %u %u %u %u %u %u %u %u\n", s.lead, s.finger[0].x, s.finger[0].y,
+             s.finger[0].level, s.finger[0].state, s.finger[1].x, s.finger[1].y, s.finger[1].level, s.finger[1].state);
+    if (!strcmp(line, last)) return;
+    memcpy(last, line, sizeof last);
+    int fd = open("/dev/shmem/browser/cmd", O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0) return;
+    if (lseek(fd, 0, SEEK_END) > 16 * 1024) ftruncate(fd, 0);
+    write(fd, line, strlen(line));
+    close(fd);
+}
+
+void logLine(const char* text) { nbte::log("%s", text); }
 
 // ---- picture ------------------------------------------------------------------------------------------------------
 
@@ -284,6 +304,7 @@ bool start(bmw::PluginApp* app) {
     nbte::onAction(app, kActTextSuggest, &onLetter);
     nbte::onAction(app, kActTextDone, &onText);
     nbte::onScreen(app, kStateMain, bmw::kHandlerShown, &onShown);
+    nbte::touchpadPatch(&onPad, &logLine);
     findServer();
     mkdir(kStateDir, 0777);
     unlink("/dev/shmem/browser/want");          // a request left from before this plugin instance
@@ -293,6 +314,7 @@ bool start(bmw::PluginApp* app) {
 }
 
 void finalize(bmw::PluginApp*) {
+    nbte::touchpadPatch(0, &logLine);           // the stock decoder back before this code is unloaded
     g_open = false;
     g_poll.stop();
     g_idle.stop();

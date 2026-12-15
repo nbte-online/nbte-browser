@@ -237,6 +237,100 @@ int br_command(struct br_pointer *p, const char *cmd, char *out, size_t cap)
 }
 
 /* Same decoding as NetLink's speller (nl_setup.c). */
+#define TAP_MS     300          /* a touch shorter than this ... */
+#define TAP_TRAVEL 80           /* ... that moved less than this many pad units is a tap */
+#define JUMP       1500         /* pad units between two statuses no finger moves: a touch whose lift was lost */
+
+void br_trackpad_init(struct br_trackpad *t, int w, int h)
+{
+    t->w = w;
+    t->h = h;
+    t->cx = w / 2;
+    t->cy = h / 2;
+    t->touch_states = (1 << 1) | (1 << 2);
+    t->gain = w * 3 / 2;
+    t->fingers = 0;
+    t->fx = t->fy = t->sx = t->sy = t->travel = 0;
+    t->down_ms = 0;
+    t->shown = 0;
+}
+
+/* The next integer of a space separated list; s moves past it. */
+static int next_int(const char **s, int *v)
+{
+    const char *p = *s;
+    while (*p == ' ')
+        p++;
+    if (br_parse_int(p, v))
+        return -1;
+    if (*p == '-' || *p == '+')
+        p++;
+    while (*p >= '0' && *p <= '9')
+        p++;
+    *s = p;
+    return 0;
+}
+
+static int abs_i(int v) { return v < 0 ? -v : v; }
+
+static int put_pair(char *out, size_t cap, size_t *len, const char *word, int a, int b)
+{
+    return put(out, cap, len, word) || put_int(out, cap, len, a) || put(out, cap, len, " ") ||
+           put_int(out, cap, len, b) || put(out, cap, len, "\n");
+}
+
+/* Finger movement while touching: one finger moves the cursor, two scroll (the page follows the fingers). */
+static int trackpad_move(struct br_trackpad *t, int fingers, int x, int y, char *out, size_t cap, size_t *len)
+{
+    int dx = x - t->fx, dy = y - t->fy;
+    int px = dx * t->gain / 4096, py = dy * t->gain / 4096;
+    if (!px && !py)
+        return 0;
+    t->fx = x;
+    t->fy = y;
+    if (fingers == 2)
+        return put_pair(out, cap, len, "scroll ", -px, -py);
+    t->cx = clampi(t->cx + px, 0, t->w - 1);
+    t->cy = clampi(t->cy + py, 0, t->h - 1);
+    t->shown = 1;
+    return put_pair(out, cap, len, "cursor ", t->cx, t->cy);
+}
+
+int br_trackpad_line(struct br_trackpad *t, const char *args, long now_ms, char *out, size_t cap)
+{
+    int v[9], i, fingers;
+    size_t len = 0;
+    out[0] = 0;
+    for (i = 0; i < 9; i++)
+        if (next_int(&args, &v[i]) || v[i] < 0)
+            return -1;
+    fingers = ((t->touch_states >> (v[4] & 31)) & 1) + ((t->touch_states >> (v[8] & 31)) & 1);
+    if (fingers && t->fingers && abs_i(v[1] - t->fx) + abs_i(v[2] - t->fy) > JUMP)
+        t->fingers = 0;                                 /* the lift was lost: this is a new touch, not a long move */
+    if (fingers && !t->fingers) {                       /* a new touch: no jump from where the last one ended */
+        t->fx = t->sx = v[1];
+        t->fy = t->sy = v[2];
+        t->travel = 0;
+        t->down_ms = now_ms;
+        if (!t->shown && put_pair(out, cap, &len, "cursor ", t->cx, t->cy) == 0)
+            t->shown = 1;
+    } else if (fingers) {
+        if (abs_i(v[1] - t->sx) + abs_i(v[2] - t->sy) > t->travel)
+            t->travel = abs_i(v[1] - t->sx) + abs_i(v[2] - t->sy);
+        if (fingers != t->fingers) {                    /* second finger on or off: restart from here */
+            t->fx = v[1];
+            t->fy = v[2];
+        } else if (trackpad_move(t, fingers, v[1], v[2], out, cap, &len)) {
+            return -1;
+        }
+    } else if (t->fingers && now_ms - t->down_ms < TAP_MS && t->travel < TAP_TRAVEL) {
+        if (put_pair(out, cap, &len, "tap ", t->cx, t->cy))
+            return -1;
+    }
+    t->fingers = fingers;
+    return (int)len;
+}
+
 int br_speller_text(const unsigned char *p, unsigned n, char *out, int cap) {
     if (!p || n < 4 || cap < 1) return -1;
     unsigned units = (unsigned)p[2] << 8 | p[3];

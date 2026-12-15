@@ -1,7 +1,7 @@
 # Browser — a web browser on the head unit screen (T43)
 
-Status: **0.2.0-alpha.1.** Checked in the emulator only (2026-12-13): the WebKit engine shows the page full screen
-and the iDrive controller drives it. Not run on a car.
+Status: **0.2.0-alpha.2.** Checked in the emulator only (2026-12-15): the WebKit engine shows the page full screen
+and the iDrive controller drives it; the touch pad cursor needs engine 0.2.0-alpha.2 or later. Not run on a car.
 
 Українською: [README.uk.md](README.uk.md).
 
@@ -17,6 +17,11 @@ and the iDrive controller drives it. Not run on a car.
 - **Typing:** the address button and the Keyboard button open the iDrive speller. Its OK loads the address (or a
   search) or types the text into the selected field.
 - **Touch:** a tap on the page clicks there. A tap on a toolbar button works it.
+- **Touch pad on the controller (emulator with synthetic input only, not yet on a car):** it works like a laptop
+  track pad. One finger moves an arrow over the page (links react to it as to a mouse), a short touch without
+  movement clicks under the arrow, two fingers scroll the page. The plugin reads the pad through
+  `nbte_touchpad.hpp` ([docs/touchpad.md](../../docs/touchpad.md)); the first 40 raw statuses go to
+  `/dev/shmem/browser/browser.log` for calibration on a car.
 - **Video (emulator only so far):** a page's `<video>` plays through the unit's own media player, drawn into the
   page, with play / pause and a seek bar. DASH streams are joined into one file for the player.
 - The engine is a separate program and is **not part of this app** (see "Engine" below). The older engine, NetSurf's

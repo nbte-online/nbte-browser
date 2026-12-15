@@ -53,6 +53,27 @@ void br_pointer_init(struct br_pointer *p, int w, int h);
  * Returns the number of bytes written, 0 when the command is unknown or empty, -1 for "quit". */
 int br_command(struct br_pointer *p, const char *cmd, char *out, size_t cap);
 
+/* The controller's touch pad as a laptop track pad (plugin line "pad lead x y level state x y level state", raw
+ * values of nbte_touchpad.hpp: x, y 0..4095 per finger). One finger moves the cursor by its own movement, a short
+ * touch without movement is a tap at the cursor, two fingers scroll the page. Which raw states mean "touching" is
+ * not confirmed on a car: `touch_states` is a bit mask of them (default states 1 and 2). */
+struct br_trackpad {
+    int w, h;               /* window pixels the cursor stays in */
+    int cx, cy;             /* cursor */
+    int touch_states;       /* bit n set: raw state n means the finger touches */
+    int gain;               /* cursor pixels per 4096 pad units */
+    int fingers;            /* fingers touching in the last status: 0, 1, 2 */
+    int fx, fy;             /* first finger in the last status */
+    int sx, sy;             /* first finger where the touch began */
+    int travel;             /* farthest distance from there, in pad units (a tap stays below TAP_TRAVEL) */
+    long down_ms;           /* when the touch began */
+    int shown;              /* the cursor was sent to the engine */
+};
+void br_trackpad_init(struct br_trackpad *t, int w, int h);
+/* One "pad ..." line (without "pad ") at time now_ms into engine lines ("cursor X Y", "tap X Y", "scroll DX DY").
+ * Returns the bytes written to out (NUL-terminated), 0 for none, -1 for a malformed line. */
+int br_trackpad_line(struct br_trackpad *t, const char *args, long now_ms, char *out, size_t cap);
+
 /* Small helpers (no libc): decimal formatting and parsing. */
 int br_fmt_int(char *out, size_t cap, int v);
 int br_parse_int(const char *s, int *v);
