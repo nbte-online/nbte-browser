@@ -81,6 +81,10 @@ class OwnCodeOnlyTest(unittest.TestCase):
         for root, dirs, files in os.walk(APP):
             dirs[:] = [d for d in dirs if d not in ("build", "vendor", "__pycache__")]
             for name in files:
+                if root == APP and name == "screenshot.png":
+                    with open(os.path.join(root, name), "rb") as image:
+                        self.assertEqual(image.read(8), b"\x89PNG\r\n\x1a\n")
+                    continue
                 self.assertTrue(name.endswith(allowed), os.path.join(root, name))
 
 

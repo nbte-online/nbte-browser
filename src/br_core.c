@@ -331,6 +331,39 @@ int br_trackpad_line(struct br_trackpad *t, const char *args, long now_ms, char 
     return (int)len;
 }
 
+int br_touch_line(struct br_touch *t, int state, int x, int y, const int view[4], char *out, size_t cap)
+{
+    size_t len = 0;
+    int wx = clampi(x - view[0], 0, view[2] - 1), wy = clampi(y - view[1], 0, view[3] - 1);
+    int inside = x >= view[0] && y >= view[1] && x < view[0] + view[2] && y < view[1] + view[3];
+    out[0] = 0;
+    if (state == 1) {
+        t->down = inside;
+        t->dragging = 0;
+        t->sx = t->lx = wx;
+        t->sy = t->ly = wy;
+        return inside && put_pair(out, cap, &len, "cursor ", wx, wy) ? -1 : (int)len;
+    }
+    if (!t->down)
+        return 0;
+    if (state == 2) {
+        if (!t->dragging && abs_i(wx - t->sx) + abs_i(wy - t->sy) <= BR_TOUCH_SLOP)
+            return 0;
+        t->dragging = 1;
+        if (wx != t->lx || wy != t->ly) {
+            if (put_pair(out, cap, &len, "scroll ", t->lx - wx, t->ly - wy))
+                return -1;
+            t->lx = wx;
+            t->ly = wy;
+        }
+        return (int)len;
+    }
+    t->down = 0;
+    if (!t->dragging && put_pair(out, cap, &len, "tap ", t->sx, t->sy))
+        return -1;
+    return (int)len;
+}
+
 int br_speller_text(const unsigned char *p, unsigned n, char *out, int cap) {
     if (!p || n < 4 || cap < 1) return -1;
     unsigned units = (unsigned)p[2] << 8 | p[3];

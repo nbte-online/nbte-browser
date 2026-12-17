@@ -5,24 +5,37 @@ and the iDrive controller drives it; the touch pad cursor needs engine 0.2.0-alp
 
 Українською: [README.uk.md](README.uk.md).
 
+![Browser in the emulator: NBT header on top, toolbar with the address at the bottom](screenshot.png)
+
 ## What it does
 
 - A row "Browser" in My Vehicle > Apps opens the browser. With the WebKit engine the page covers the whole screen and
-  a toolbar sits at the bottom: **Back**, **Reload**, **Home**, the address (page title and host) and **Keyboard**.
+  a header sits on top as on the unit's own screens (house, page title in the middle; the house closes the
+  browser; no clock yet: the unit's own clock is not the car's time), and a toolbar at the bottom: **Back**, **Reload**, **Home**, the address (host and path) in the middle,
+  **Keyboard** and **Close**. Engine 0.2.0-alpha.3 or later; older engines show a plain toolbar without the header.
 - **Controller:**
   - **Turn:** walks the page's links and fields one notch at a time, then the toolbar buttons. The page scrolls to
     keep the selection in view.
   - **Press:** opens the selected link, works the selected button, or puts the cursor into the selected field.
-  - **The HMI back key** closes the browser screen. The engine stays in memory, so the page is still there next time.
-- **Typing:** the address button and the Keyboard button open the iDrive speller. Its OK loads the address (or a
-  search) or types the text into the selected field.
-- **Touch:** a tap on the page clicks there. A tap on a toolbar button works it.
+  - **Close** on the toolbar or **the HMI back key** closes the browser screen (the toolbar's **Back** only goes
+    back a page). The engine stays in memory, so the page is still there next time.
+- **Typing:** the browser's own on-screen keyboard (Latin, Ukrainian, symbols); the page stays visible.
+  - **Address:** a tap on the address or the address button opens it with the current address selected (the first key
+    replaces it) and up to three visited pages below, filtered by what you type. Go loads the address or a search.
+  - **Fields:** a tap into a field of the page (or the Keyboard button on a selected field) opens the keyboard under it
+    and scrolls the field above it. Enter sends Return and closes the keyboard; Hide closes it.
+  - The controller ring moves along the keys, Press types the selected key.
+- **Touch:** the daemon reads the unit's touch screen itself (`nbte_touch`, Browser 0.2.0-alpha.5): a tap on the page
+  clicks there, a tap on a toolbar button or a keyboard key works it, a finger drag scrolls the page. The press the HMI
+  makes of the same touch is dropped, so a key is typed once. The first touches go to `/dev/shmem/browser/browser.log`
+  (`touch STATE X Y`) for checks on a car.
 - **Touch pad on the controller (emulator with synthetic input only, not yet on a car):** it works like a laptop
   track pad. One finger moves an arrow over the page (links react to it as to a mouse), a short touch without
   movement clicks under the arrow, two fingers scroll the page. The plugin reads the pad through
   `nbte_touchpad.hpp`
   ([nbte-sdk docs/touchpad.md](https://github.com/nbte-online/nbte-sdk/blob/main/docs/touchpad.md)); the first 40
-  raw statuses go to `/dev/shmem/browser/browser.log` for calibration on a car.
+  raw statuses go to `/dev/shmem/browser/browser.log` for calibration on a car. In the emulator, which has no pad,
+  `python3 -m nbte.emu.touchpad` serves a stand-in pad page at http://127.0.0.1:8781.
 - **Video (emulator only so far):** a page's `<video>` plays through the unit's own media player, drawn into the
   page, with play / pause and a seek bar. DASH streams are joined into one file for the player.
 - The engine is a separate program and is **not part of this app** (see "Engine" below). The older engine, NetSurf's
@@ -58,16 +71,18 @@ controller --> ring list row / press actions --> plugin --> /dev/shmem/browser/c
 - **Review hook:** `: > /dev/shmem/browser/open` in the guest opens the screen without walking the menus
   (`sdk/nbte/c/nbte_dev.hpp`).
 
-`browser.conf` next to the plugin:
+Set overrides in `/var/opt/browser/browser.conf`. Browser reads `browser.defaults.conf` from the plugin and
+imports old overrides on first start from the plugin or the newest Deck backup.
 
 | key | default | what it is |
 |---|---|---|
-| `engine_dir` | `/var/opt/browser-ns` | folder with the engine, `engine.conf` and resources |
-| `url` | `about:welcome` | start page |
+| `engine_dir` | `/var/opt/browser-wk` | folder with the engine, `engine.conf` and resources |
+| `url` | `https://lite.duckduckgo.com/lite/` | start page |
 | `width`, `height` | 560, 450 | page size; keep it equal to the image size in `res/Browser.xml` |
 | `pointer` | 1 | 1 = the daemon draws the pointer |
 
-`engine.conf` in the engine folder holds `exe=<file name>` and `res=<resource folder>`, and may override `url`. Upload
+`engine.conf` in the engine folder holds `exe=<file name>` and `res=<resource folder>`, and may set `url`
+unless the owner sets it. Upload
 every rebuilt engine binary **under a new file name** and point `exe` at it. QNX caches executable images, so a binary
 overwritten in place crashes at `_start`.
 
@@ -99,7 +114,6 @@ python3 tools/test.py Browser               # host tests
 
 - The car: memory and speed on the real OMAP5, where the engine binary lives on the unit, video through the unit's
   own player window.
-- Our own on-screen keyboard (the speller hides the page while you type).
 - Video: the DASH video track download breaks off on some servers (needs range requests); a lower default height in
   the emulator, where decoding is slow.
 - Sites with a bot check (for example Invidious instances) ask again after an engine restart although the cookie

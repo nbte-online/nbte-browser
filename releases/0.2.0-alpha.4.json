@@ -1,0 +1,15 @@
+{
+  "name": "Browser",
+  "version": "0.2.0-alpha.4",
+  "sha256": "6e68b415bf044f1321e48662bdc45c7401de907ec08fd232ee338b289c3ada8d",
+  "bytes": 83354,
+  "files": 8,
+  "released": "2026-12-16",
+  "notes": [
+    "Controller touch pad as a track pad; settings kept across updates"
+  ],
+  "requires": [
+    "apps-menu"
+  ],
+  "channel": "prerelease"
+}

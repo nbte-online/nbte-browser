@@ -1,0 +1,15 @@
+{
+  "name": "Browser",
+  "version": "0.2.0-alpha.3",
+  "sha256": "ab8cc5365e0707bae074d756d64680abe853ebdef9bf3a120ed2f2ff3132253c",
+  "bytes": 79955,
+  "files": 7,
+  "released": "2026-12-16",
+  "notes": [
+    "Opens links from other apps (Telegram)"
+  ],
+  "requires": [
+    "apps-menu"
+  ],
+  "channel": "prerelease"
+}

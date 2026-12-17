@@ -6,15 +6,17 @@
  * The engine is any program that speaks the shm surface contract in br_core.h (NetSurf's framebuffer front end
  * with "-f shm" today). It is not part of this app: the engine folder (default /var/opt/browser-ns) holds it and an
  * engine.conf with "exe=<file name>" (a new file name for every rebuilt binary: QNX caches exe images) and
- * optionally "res=<resource dir>". browser.conf in the plugin folder may set engine_dir, url, width, height, pointer.
+ * optionally "res=<resource dir>". /var/opt/browser/browser.conf may set engine_dir, url, width, height, pointer.
  *
  * State dir /dev/shmem/browser (RAM): browser.pid, browser.log, cmd (the plugin appends command lines),
  * nsfb.frame / nsfb.input (engine side), frame0.png / frame1.png and frame.txt ("seq index size", written after the
  * PNG it names, so the plugin never shows a half-written picture).
  */
+#include "nbte_config.h"
 #include "qnxmini.h"
 #include "br_core.h"
 #include "nbte_draw.h"
+#include "nbte_touch.h"
 
 #define STATE_DIR "/dev/shmem/browser"
 #define SIG_TERM 15
@@ -31,11 +33,14 @@ struct cfg {
 #define HIDDEN_STOP_S 120          /* a hidden screen engine ends after this: the page stays for a short trip away */
 
 static struct cfg g_cfg;
+static const char *g_plugin_dir;                   /* for reading engine.conf again at Open */
 static int g_child = -1, g_respawns, g_hidden;   /* g_hidden: the plugin screen is closed */
 static time_t g_hidden_at;
 static volatile int g_stop;
 static struct br_trackpad g_pad;                 /* the controller's touch pad as a track pad (screen engine) */
 static long g_ms;                                /* daemon clock: POLL_US steps, enough to tell a tap */
+static struct br_touch g_touch;                  /* the screen over the page window (screen engine) */
+static long g_touch_at;                          /* time() of the last touch on the page window, 0: none */
 static int g_pad_logged;                         /* raw pad lines logged so far (calibration on a car) */
 #define PAD_LOG_LINES 40
 
@@ -152,7 +157,10 @@ static void keep_previous_log(void)
 
 static void load_config(const char *plugin_dir)
 {
-    char path[256], text[2048];
+    static char text[2 * NBTE_CONF_SIZE];
+    char path[256];
+    g_plugin_dir = plugin_dir;
+    g_cfg.screen = 0;
     snprintf(g_cfg.engine_dir, sizeof g_cfg.engine_dir, "/var/opt/browser-ns");
     snprintf(g_cfg.exe, sizeof g_cfg.exe, "nsfb");
     snprintf(g_cfg.url, sizeof g_cfg.url, "about:welcome");
@@ -162,11 +170,14 @@ static void load_config(const char *plugin_dir)
     g_cfg.view[0] = 880, g_cfg.view[1] = 80, g_cfg.view[2] = 560, g_cfg.view[3] = 450;
     snprintf(g_cfg.fontdir, sizeof g_cfg.fontdir, "/fs/sda0/opt/hmi/ID5/data/ro/common/font");
     snprintf(path, sizeof path, "%s/browser.conf", plugin_dir);
-    if (read_file(path, text, sizeof text) > 0)
-        parse_conf(text);
+    const char *owner = nbte_config(text, path, "Browser", "/var/opt/browser", NBTE_DECK_DATA);
+    parse_conf(text);
     snprintf(path, sizeof path, "%s/engine.conf", g_cfg.engine_dir);
-    if (read_file(path, text, sizeof text) > 0)
-        parse_conf(text);
+    char engine[2048];
+    if (read_file(path, engine, sizeof engine) > 0) {
+        parse_conf(engine);
+        parse_conf(owner);  /* engine.conf may supply a URL too */
+    }
     if (!g_cfg.res[0])
         snprintf(g_cfg.res, sizeof g_cfg.res, "%s/res", g_cfg.engine_dir);
     if (g_cfg.width < 64 || g_cfg.width > 1440) g_cfg.width = 560;
@@ -305,6 +316,7 @@ static void watch_engine(void)
         /* the plugin's label shows the title line of page.txt: say why the page is gone */
         static const char msg[] = "\nThe browser stopped. Press Open to start it again.\n";
         write_file(STATE_DIR "/page.txt", msg, sizeof msg - 1);
+        write_file(STATE_DIR "/stopped", "1\n", 2);   /* the plugin shows Open while this file is there */
     }
     if (g_hidden || g_respawns >= 5)
         return;
@@ -420,6 +432,71 @@ static void pad_line(const char *args)
     }
 }
 
+/* Open after the engine stopped: read engine.conf again (an engine put there after the start counts), keeping the
+ * sizes the picture buffers were made for. */
+static void reload_engine_conf(void)
+{
+    int width = g_cfg.width, height = g_cfg.height;
+    unlink(STATE_DIR "/stopped");
+    if (!g_plugin_dir)
+        return;
+    load_config(g_plugin_dir);
+    g_cfg.width = width, g_cfg.height = height;
+    br_trackpad_init(&g_pad, g_cfg.view[2], g_cfg.view[3]);
+}
+
+/* Touches on the screen since the last poll: on the page window they tap and scroll it (screen engine shown). */
+static void poll_touch(NbteTouch *touch, int open)
+{
+    NbteTouchEvent ev[8];
+    char out[128], *line;
+    int n = open ? nbte_touch_poll(touch, ev, 8) : 0, i;
+    for (i = 0; i < n; i++) {
+        if (g_pad_logged < PAD_LOG_LINES) {
+            g_pad_logged++;
+            log_line("touch %d %d %d%s", ev[i].state, ev[i].x, ev[i].y, g_hidden ? " (hidden)" : "");
+        }
+        if (!g_cfg.screen || g_hidden || g_child <= 0) {
+            g_touch.down = 0;
+            continue;
+        }
+        g_touch_at = (long)time(0);
+        if (br_touch_line(&g_touch, ev[i].state, ev[i].x, ev[i].y, g_cfg.view, out, sizeof out) <= 0)
+            continue;
+        for (line = out; *line;) {
+            char *eol = strchr(line, '\n');
+            if (!eol)
+                break;
+            *eol = 0;
+            engine_line(line);
+            line = eol + 1;
+        }
+    }
+}
+
+/* A plugin line for the screen engine: it reads the words itself; the side gauge walks the links. */
+static void screen_command(const char *line)
+{
+    char word[460];
+    if (!strncmp(line, "ring", 4) && g_touch_at && (g_touch.down || (long)time(0) - g_touch_at <= 1)) {
+        /* the HMI turns a touch on its screen into a press (and a step) of the hidden ring list too: the touch
+         * itself already tapped the page, a second press would hit the focused link or keyboard key */
+        return;
+    } else if (!strncmp(line, "pad ", 4)) {
+        pad_line(line + 4);
+    } else if (!strncmp(line, "quit", 4)) {
+        g_stop = 1;
+    } else if (!strncmp(line, "home", 4)) {
+        snprintf(word, sizeof word, "url %s", g_cfg.url);
+        engine_line(word);
+    } else if (!strncmp(line, "dx", 2)) {
+        snprintf(word, sizeof word, "focus%s", line + 2);
+        engine_line(word);
+    } else {
+        engine_line(line);
+    }
+}
+
 static int handle_command(struct br_pointer *ptr, const char *line)
 {
     char out[256];
@@ -437,6 +514,7 @@ static int handle_command(struct br_pointer *ptr, const char *line)
     if (!strncmp(line, "show", 4)) {
         g_hidden = 0;
         if (g_child <= 0) {
+            reload_engine_conf();
             g_respawns = 0;
             g_child = spawn_engine();
         } else if (g_cfg.screen) {
@@ -444,21 +522,8 @@ static int handle_command(struct br_pointer *ptr, const char *line)
         }
         return 1;
     }
-    if (g_cfg.screen) {                   /* the screen engine reads words itself; the side gauge walks the links */
-        char word[460];
-        if (!strncmp(line, "pad ", 4)) {
-            pad_line(line + 4);
-        } else if (!strncmp(line, "quit", 4)) {
-            g_stop = 1;
-        } else if (!strncmp(line, "home", 4)) {
-            snprintf(word, sizeof word, "url %s", g_cfg.url);
-            engine_line(word);
-        } else if (!strncmp(line, "dx", 2)) {
-            snprintf(word, sizeof word, "focus%s", line + 2);
-            engine_line(word);
-        } else {
-            engine_line(line);
-        }
+    if (g_cfg.screen) {
+        screen_command(line);
         return 0;
     }
     if (!strncmp(line, "home", 4)) {
@@ -527,7 +592,8 @@ static int cmd_serve(const char *plugin_dir)
     struct br_pointer ptr;
     off_t cmd_pos = 0;
     char pid_text[16];
-    int ticks = 0;
+    int ticks = 0, touch_open;
+    static NbteTouch touch;
     mkdir(STATE_DIR, 0777);
     if (running_pid()) {
         printf("already running\n");
@@ -536,6 +602,7 @@ static int cmd_serve(const char *plugin_dir)
     br_fmt_int(pid_text, sizeof pid_text, getpid());
     write_file(STATE_DIR "/browser.pid", pid_text, strlen(pid_text));
     write_file(STATE_DIR "/cmd", "", 0);
+    unlink(STATE_DIR "/stopped");
     load_config(plugin_dir);
     if (picture_alloc(&pic, g_cfg.width, g_cfg.height)) {
         log_line("out of memory for %dx%d", g_cfg.width, g_cfg.height);
@@ -544,10 +611,13 @@ static int cmd_serve(const char *plugin_dir)
     br_pointer_init(&ptr, g_cfg.width, g_cfg.height);
     br_trackpad_init(&g_pad, g_cfg.view[2], g_cfg.view[3]);   /* load_config keeps the view sane */
     signal(SIG_TERM, on_term);
-    log_line("serve: engine dir %s, %dx%d", g_cfg.engine_dir, g_cfg.width, g_cfg.height);
+    touch_open = nbte_touch_open(&touch) == 0;
+    log_line("serve: engine dir %s, %dx%d, touch %s", g_cfg.engine_dir, g_cfg.width, g_cfg.height,
+             touch_open ? "on" : "off");
     while (!g_stop) {
         if (ticks++ % 10 == 0)
             watch_engine();
+        poll_touch(&touch, touch_open);     /* first: a touch tells which of the plugin's ring lines it caused */
         if (poll_commands(&ptr, &cmd_pos))
             pic.dirty = 1;
         if (!g_cfg.screen && picture_grab(&pic, &ptr))
@@ -556,6 +626,8 @@ static int cmd_serve(const char *plugin_dir)
         g_ms += POLL_US / 1000;
     }
     stop_engine();
+    if (touch_open)
+        nbte_touch_close(&touch);
     unlink(STATE_DIR "/browser.pid");
     log_line("serve: stopped");
     return 0;

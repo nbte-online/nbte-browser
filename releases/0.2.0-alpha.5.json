@@ -1,0 +1,15 @@
+{
+  "name": "Browser",
+  "version": "0.2.0-alpha.5",
+  "sha256": "70bb5e589460d6957b6bd4b1301c0e404fbba63376a24aaf4758fb7c550556e0",
+  "bytes": 87498,
+  "files": 8,
+  "released": "2026-12-17",
+  "notes": [
+    "Screen touch: tap, drag to scroll, toolbar and keyboard keys (typed once); no header clock until the car's time is known; the engine starts again after a stop"
+  ],
+  "requires": [
+    "apps-menu"
+  ],
+  "channel": "prerelease"
+}

@@ -174,8 +174,27 @@ static void test_trackpad(void)
     CHECK(br_trackpad_line(&t, "1 -2 3 4 5 6 7 8 9", 3100, out, sizeof out) == -1);
 }
 
+/* The screen over a page window at 880,80 560x450: tap, drag scroll, touches outside the window. */
+static void test_touch(void)
+{
+    struct br_touch t = {0};
+    int view[4] = {880, 80, 560, 450};
+    char out[128];
+    CHECK(br_touch_line(&t, 1, 1000, 100, view, out, sizeof out) > 0 && !strcmp(out, "cursor 120 20\n"));
+    CHECK(br_touch_line(&t, 2, 1005, 103, view, out, sizeof out) == 0);       /* a slip is no drag */
+    CHECK(br_touch_line(&t, 3, 1005, 103, view, out, sizeof out) > 0 && !strcmp(out, "tap 120 20\n"));
+    br_touch_line(&t, 1, 1000, 400, view, out, sizeof out);
+    CHECK(br_touch_line(&t, 2, 1000, 300, view, out, sizeof out) > 0 && !strcmp(out, "scroll 0 100\n"));
+    CHECK(br_touch_line(&t, 2, 1000, 250, view, out, sizeof out) > 0 && !strcmp(out, "scroll 0 50\n"));
+    CHECK(br_touch_line(&t, 3, 1000, 250, view, out, sizeof out) == 0);       /* no tap after a drag */
+    CHECK(br_touch_line(&t, 1, 100, 100, view, out, sizeof out) == 0);        /* outside: the HMI's */
+    CHECK(br_touch_line(&t, 2, 1000, 100, view, out, sizeof out) == 0);
+    CHECK(br_touch_line(&t, 3, 1000, 100, view, out, sizeof out) == 0);
+}
+
 int main(void)
 {
+    test_touch();
     test_header();
     test_blit();
     test_pointer_draw();

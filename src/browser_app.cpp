@@ -3,8 +3,8 @@
 // stopped) and one item: button 118 "Open" while the browser is not running, else list 121 (model 63, blank rows under
 // the page: every notch moves the focus one row, see onRingSelect): rotate walks the page's links and fields and
 // then the toolbar at the bottom of the page window (Back, Reload, Home, the address, Keyboard); press works the
-// selection or opens the speller on a text field. The speller (states 30 / 31): OK
-// sends "url TEXT" / "text TEXT". The HMI back key closes the screen.
+// selection. Typing is the engine's own on-screen keyboard; the HMI speller (states 30 / 31, OK sends "url TEXT" /
+// "text TEXT") is kept for review tools only. The HMI back key closes the screen.
 // The work is done by the browser-qnx daemon next to this library (browser.c): it runs the engine, turns its frames
 // into PNG files in /dev/shmem/browser and its pointer / click commands into engine input. This plugin starts the
 // daemon, appends command lines to /dev/shmem/browser/cmd and shows the newest PNG while the screen is open.
@@ -23,14 +23,14 @@ const unsigned kActAddressLetter = 29, kActAddressDone = 30, kActAddressSuggest 
 const unsigned kActTextLetter = 33, kActTextDone = 34, kActTextSuggest = 35;
 const unsigned kActBarPress = 37;
 const unsigned kOpenButton = 118, kRingList = 121, kModelRing = 63, kActRingSelect = 39;
-const unsigned kEventAddress = 61, kEventText = 62;  // the speller screens (30, 31)
+const unsigned kEventAddress = 61, kEventText = 62;  // the speller screens (30, 31), for review tools
 const unsigned kStateMain = 20;
 const unsigned kEventOpen = 60;                 // focusEvent: the Apps list (and review tools) open screen 20
 const unsigned kPollMs = 150;
 const char kStateDir[] = "/dev/shmem/browser";
 const unsigned kPngCap = 1500 * 1024;           // a 560 x 450 page compresses well below this
 
-char g_dir[200];                                // the plugin folder: browser-qnx, browser.conf
+char g_dir[200];                                // the plugin folder: browser-qnx, browser.defaults.conf
 char g_server[240];
 unsigned char* g_png[2];                        // two buffers: the HMI may still read the previous picture
 int g_buffer;
@@ -99,6 +99,9 @@ void spawnServer() {
     nbte::log("spawn(%s serve) -> %d%s", g_server, pid, pid > 0 ? "" : " (failed)");
     if (pid <= 0) nbte::log("spawn errno %d", err);
 }
+
+// The daemon runs and has not given the engine up (it writes "stopped" after 5 quick failures).
+bool browserRunning() { return serverPid() != 0 && access("/dev/shmem/browser/stopped", F_OK) != 0; }
 
 void ensureServer() {
     if (!g_server[0] && !findServer()) { nbte::log("browser-qnx missing"); return; }
@@ -170,11 +173,6 @@ void showPage(bmw::PluginApp* app) {
     app->updateModel(kModelTitle, title[0] ? title : page);
 }
 
-// A tap on the toolbar's address / keyboard button: the engine asks for the speller.
-void openSpeller(const char* which) {
-    nbte::app()->triggerEvent(!strncmp(which, "address", 7) ? kEventAddress : kEventText);
-}
-
 // The ring: a list of blank rows under the page. Every notch moves the HMI focus one row and selectAction tells the
 // row, so a step is the change of the row; a press stays on the list, so the ring keeps working after a click (a
 // gauge has to be pressed before it takes the ring, and leaves it at the next press). The HMI has no focus event for a
@@ -206,21 +204,23 @@ void showRunning(bmw::PluginApp* app, bool running) {
 void poll() {
     bmw::PluginApp* app = nbte::app();
     if (!app || !g_open) return;
+    // the toolbar's Close: leave for the Apps list (the HMI back key closes the screen the same way)
+    if (nbte::requested("/dev/shmem/browser/close")) {
+        const bool left = nbte::openApp("Apps");
+        nbte::log("close -> Apps %d", (int)left);
+        if (left) return;                       // onShown(false) follows; else the window comes back below
+        command("show\n");
+    }
     showNewFrame(app);
     showPage(app);
     static int ticks;
     if (++ticks % 40 == 0) {
-        const bool running = serverPid() != 0;
+        const bool running = browserRunning();
         showRunning(app, running);
         if (!running) {
             app->updateModel(kModelTitle, "The browser stopped. Press Open to start it again.");
             g_shown_page[0] = 0;
         }
-    }
-    char want[16];
-    if (readText("/dev/shmem/browser/want", want, sizeof want) > 0) {
-        unlink("/dev/shmem/browser/want");
-        openSpeller(want);                      // the screen hides: onShown(false) stops the poll
     }
     g_poll.start(app, kPollMs, &poll);
 }
@@ -263,7 +263,7 @@ bool onRingSelect(const bmw::Parcel& p) {
 }
 // Press works the selection, or starts the browser again when it is not running (the "Open" button).
 bool onRingPress(const bmw::Parcel&) {
-    if (!serverPid()) { ensureServer(); command("show\n"); showRunning(nbte::app(), true); return true; }
+    if (!browserRunning()) { ensureServer(); command("show\n"); showRunning(nbte::app(), true); return true; }
     command("ring press\n");
     return true;
 }

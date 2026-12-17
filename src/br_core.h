@@ -74,6 +74,20 @@ void br_trackpad_init(struct br_trackpad *t, int w, int h);
  * Returns the bytes written to out (NUL-terminated), 0 for none, -1 for a malformed line. */
 int br_trackpad_line(struct br_trackpad *t, const char *args, long now_ms, char *out, size_t cap);
 
+/* The screen itself (nbte_touch events, display pixels) over the page window view = X Y W H: a finger that lands on
+ * the page and lifts without dragging is a tap there, a drag scrolls the page with the finger. Touches that land
+ * outside the window are not the page's (the HMI keeps them). */
+struct br_touch {
+    int down;               /* a finger landed on the page and is still down */
+    int sx, sy;             /* where it landed, window pixels */
+    int lx, ly;             /* where it was last */
+    int dragging;           /* it moved more than BR_TOUCH_SLOP: no tap at the lift */
+};
+#define BR_TOUCH_SLOP 16
+/* One event (state 1 down, 2 move, 3 up) into engine lines ("cursor X Y", "tap X Y", "scroll DX DY").
+ * Returns the bytes written to out (NUL-terminated), 0 for none, -1 when out is too small. */
+int br_touch_line(struct br_touch *t, int state, int x, int y, const int view[4], char *out, size_t cap);
+
 /* Small helpers (no libc): decimal formatting and parsing. */
 int br_fmt_int(char *out, size_t cap, int v);
 int br_parse_int(const char *s, int *v);
